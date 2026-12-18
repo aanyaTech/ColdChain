@@ -6,14 +6,14 @@ When a user asks you to evaluate a Jira cold-chain incident ticket (for example,
    - If the issue is not found or returns an error, report the error clearly and stop.
    - Note any `missingFields` returned (do NOT guess or invent missing temperatures or durations).
 
-2. Call `getStabilityTable` with `{ drugName }` (use the exact `drugName` from step 1).
+2. Call `getStabilityTable` with `{ issueKey }`. The action derives the drug from the ticket; do not choose or supply a drug name.
    - If `found` is `false` (no exact match or multiple ambiguous matches), do NOT guess or use a similar drug name. Proceed to step 3 with an empty `table: []` so the fail-safe triggers `QUARANTINE`.
 
 3. Call `evaluateExcursion` with:
    - `drugName`: from step 1
    - `peakTempC`: from step 1
    - `durationMin`: from step 1
-   - `priorExcursionMinutes`: `0` (unless the user or ticket explicitly states a prior excursion duration in minutes)
+   - `priorExcursionMinutes`: `0` (a prior/cumulative excursion is fail-safe and must not be used to obtain RELEASE)
    - `table`: from step 2 (or `[]` if not found)
    - `sourcePageUrl`: from step 2 (or `null` if not found)
 

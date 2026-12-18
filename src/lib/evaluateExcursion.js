@@ -36,6 +36,15 @@ function evaluateExcursion({
   if (typeof priorExcursionMinutes !== 'number' || Number.isNaN(priorExcursionMinutes) || priorExcursionMinutes < 0) {
     return failSafe('Prior excursion minutes value is invalid.');
   }
+  if (priorExcursionMinutes > 0) {
+    return failSafe('A second excursion for the same shipment is not permitted; quarantine.');
+  }
+  if (!Number.isFinite(peakTempC) || !Number.isFinite(durationMin)) {
+    return failSafe('Numeric excursion inputs must be finite.');
+  }
+  if (!Number.isInteger(durationMin) || durationMin <= 0) {
+    return failSafe('Excursion duration must be a positive whole number.');
+  }
 
   // 2. Unit mismatch check (e.g., Fahrenheit entered instead of Celsius)
   if (peakTempC > 60) {
@@ -53,9 +62,29 @@ function evaluateExcursion({
   if (!Array.isArray(table) || table.length === 0) {
     return failSafe(`No stability table available for "${drugName || 'unknown drug'}".`);
   }
+  const hasValidRowShape = table.every((row) =>
+    row &&
+    typeof row.tempMin === 'number' && Number.isFinite(row.tempMin) &&
+    typeof row.tempMax === 'number' && Number.isFinite(row.tempMax) &&
+    row.tempMin < row.tempMax &&
+    typeof row.maxCumulativeMinutes === 'number' && Number.isFinite(row.maxCumulativeMinutes) &&
+    Number.isInteger(row.maxCumulativeMinutes) && row.maxCumulativeMinutes > 0 &&
+    typeof row.action === 'string' &&
+    ['RELEASE', 'PRIORITY_DELIVERY', 'QUARANTINE'].includes(row.action.toUpperCase())
+  );
+  if (!hasValidRowShape) {
+    return failSafe('Stability table contains missing or invalid rules.');
+  }
 
   const totalMinutes = durationMin + priorExcursionMinutes;
   inputsUsed.totalMinutes = totalMinutes;
+
+  // An exact storage maximum is not an excursion. Do not allow a storage-range
+  // row to turn it into a RELEASE.
+  const storageRows = table.filter((row) => row.maxCumulativeMinutes >= 1440);
+  if (storageRows.some((row) => peakTempC === row.tempMax || peakTempC === row.tempMin)) {
+    return failSafe(`Temperature ${peakTempC}°C is at a storage boundary, not an excursion.`);
+  }
 
   // 5. Find all matching rows (temperature band contains peakTempC and time limit covers totalMinutes)
   const matchingRows = table.filter((row) => {

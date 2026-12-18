@@ -19,8 +19,8 @@ function cleanText(html = '') {
  * Parse a temperature band string like "2-8", "2°C to 8°C", or "8 - 15 °C".
  */
 function parseTempBand(text) {
-  const cleaned = cleanText(text).replace(/°\s*[CF]/gi, '');
-  const match = cleaned.match(/(-?\d+(?:\.\d+)?)\s*(?:-|to)\s*(-?\d+(?:\.\d+)?)/i);
+  const cleaned = cleanText(text).replace(/°\s*[CF]/gi, '').replace(/\s+/g, ' ').trim();
+  const match = cleaned.match(/^(-?\d+(?:\.\d+)?)\s*(?:-|to)\s*(-?\d+(?:\.\d+)?)$/i);
   if (!match) return null;
   const tempMin = Number(match[1]);
   const tempMax = Number(match[2]);
@@ -32,7 +32,8 @@ function parseTempBand(text) {
  * Parse a cumulative duration limit like "60", "60 min", or "1440".
  */
 function parseMinutes(text) {
-  const match = cleanText(text).match(/(\d+(?:\.\d+)?)/);
+  const cleaned = cleanText(text);
+  const match = cleaned.match(/^(\d+(?:\.\d+)?)\s*(?:min(?:ute)?s?)?$/i);
   if (!match) return null;
   const num = Number(match[1]);
   return Number.isNaN(num) ? null : num;
@@ -51,6 +52,9 @@ function parseStabilityTable(storageHtml = '') {
   const tableMatches = storageHtml.match(/<table[\s\S]*?<\/table>/gi) || [];
   if (tableMatches.length === 0) {
     return { ok: false, table: [], error: 'No HTML table found in the Confluence page.' };
+  }
+  if (/<(?:td|th)[^>]*\b(?:rowspan|colspan)=/i.test(storageHtml)) {
+    return { ok: false, table: [], error: 'Merged table cells are not allowed.' };
   }
 
   // Prefer a table whose header/content mentions temp/action/minutes

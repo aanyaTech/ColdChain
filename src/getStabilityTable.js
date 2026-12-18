@@ -1,116 +1,80 @@
 const api = require('@forge/api');
 const { route } = api;
 const { parseStabilityTable } = require('./lib/parseStabilityTable');
-
-const SPACE_NAME = 'Cold Chain SOPs';
-const REQUIRED_LABEL = 'stability-table';
+const incidentDetails = require('./getIncidentDetails');
 
 async function handler(payload) {
-  const drugName = payload?.drugName ? String(payload.drugName).trim() : null;
+  let drugName = payload?.drugName ? String(payload.drugName).trim() : null;
+  const issueKey = payload?.issueKey ? String(payload.issueKey).trim().toUpperCase() : null;
+  if (!drugName && issueKey) {
+    const details = await incidentDetails.handler({ issueKey });
+    if (!details?.ok) {
+      return { ok: false, found: false, issueKey, reason: details?.error || 'Unable to read incident details.' };
+    }
+    drugName = details.drugName ? String(details.drugName).trim() : null;
+  }
 
   if (!drugName) {
     return {
       ok: false,
       found: false,
+      issueKey,
       drugName: null,
-      reason: 'Missing required input: drugName.',
+      reason: 'Missing required input: drugName or a ticket with a drug name.',
     };
   }
 
   try {
-    // 1. Search Confluence via CQL for pages in "Cold Chain SOPs" with label "stability-table"
-    const escapedDrug = drugName.replace(/"/g, '\\"');
-    const cql = `type = page AND label = "${REQUIRED_LABEL}" AND title ~ "${escapedDrug}"`;
-
-    const searchRes = await api
-      .asApp()
-      .requestConfluence(
-        route`/wiki/rest/api/content/search?cql=${cql}&expand=space,body.storage&limit=25`
-      );
-
-    if (!searchRes.ok) {
-      const body = await searchRes.text();
+    const pageId = process.env.STABILITY_PAGE_ID;
+    const approvedVersion = process.env.APPROVED_PAGE_VERSION
+      ? Number(process.env.APPROVED_PAGE_VERSION)
+      : null;
+    if (!pageId) {
       return {
         ok: false,
         found: false,
         drugName,
-        reason: `Confluence search failed (${searchRes.status}): ${body}`,
+        reason: 'STABILITY_PAGE_ID is not configured.',
       };
     }
-
-    const searchData = await searchRes.json();
-    const candidates = searchData.results || [];
-
-    // 2. Enforce exact title match (case-sensitive/trimmed exact drug match, no fuzzy matching)
-    // and ensure the page belongs to the "Cold Chain SOPs" space (or CGS key)
-    const exactMatches = candidates.filter((page) => {
-      const spaceName = (page.space?.name || '').trim().toLowerCase();
-      const spaceKey = (page.space?.key || '').trim().toUpperCase();
-      const inTargetSpace =
-        spaceName === SPACE_NAME.toLowerCase() || spaceKey === 'CGS' || !page.space;
-
-      const title = (page.title || '').trim();
-      const isExactTitle =
-        title === drugName ||
-        title === `${drugName} SOP` ||
-        title === `${drugName} Stability Table`;
-
-      return inTargetSpace && isExactTitle;
-    });
-
-    if (exactMatches.length === 0) {
+    if (!Number.isInteger(approvedVersion) || approvedVersion < 1) {
       return {
-        ok: true,
+        ok: false,
         found: false,
         drugName,
-        reason: `No exact Confluence SOP page found for "${drugName}" with label "${REQUIRED_LABEL}" in "${SPACE_NAME}".`,
+        reason: 'APPROVED_PAGE_VERSION is not configured.',
       };
     }
 
-    if (exactMatches.length > 1) {
+    const pageRes = await api
+      .asApp()
+      .requestConfluence(route`/wiki/rest/api/content/${pageId}?expand=body.storage,version`);
+    if (!pageRes.ok) {
       return {
-        ok: true,
+        ok: false,
         found: false,
         drugName,
-        reason: `Multiple matching SOP pages found for "${drugName}": ${exactMatches
-          .map((p) => p.title)
-          .join(', ')}. Refusing to guess.`,
+        reason: `Confluence page fetch failed (${pageRes.status}).`,
       };
     }
-
-    const page = exactMatches[0];
-    let storageHtml = page.body?.storage?.value;
-
-    // Fetch full storage body if not already expanded
-    if (!storageHtml) {
-      const pageRes = await api
-        .asApp()
-        .requestConfluence(route`/wiki/rest/api/content/${page.id}?expand=body.storage`);
-      if (!pageRes.ok) {
-        return {
-          ok: false,
-          found: false,
-          drugName,
-          reason: `Failed to fetch body for page "${page.title}" (${pageRes.status}).`,
-        };
-      }
-      const pageData = await pageRes.json();
-      storageHtml = pageData.body?.storage?.value || '';
+    const page = await pageRes.json();
+    const pageVersion = Number(page.version?.number);
+    if (pageVersion !== approvedVersion) {
+      return { ok: true, found: false, drugName, reason: 'SOP_NOT_APPROVED' };
     }
+    const storageHtml = page.body?.storage?.value;
 
-    // 3. Parse and validate the Stability Table
     const parsed = parseStabilityTable(storageHtml);
     if (!parsed.ok) {
       return {
         ok: true,
         found: false,
         drugName,
-        pageTitle: page.title,
-        reason: `Found page "${page.title}" but failed to parse Stability Table: ${parsed.error}`,
+        reason: `SOP_INVALID: ${parsed.error}`,
       };
     }
 
-    const baseUrl = searchData._links?.base || '';
+    const baseUrl = process.env.CONFLUENCE_BASE_URL || '';
     const webUi = page._links?.webui || '';
     const pageUrl = baseUrl && webUi ? `${baseUrl}${webUi}` : null;
 
@@ -121,6 +85,7 @@ async function handler(payload) {
       pageTitle: page.title,
       pageUrl,
       table: parsed.table,
+      pageVersion,
     };
   } catch (err) {
     return {
