@@ -1,0 +1,83 @@
+modules:
+  # rovo:agent:
+  #   - key: coldchain-guard
+  #     name: ColdChain Guard
+  #     description: Explains cold-chain excursion decisions (demo only)
+  #     prompt: resource:prompts;coldchain-guard.md
+  #     conversationStarters:
+  #       - What should I do with this shipment?
+  #       - Explain the stability rules for this drug.
+  #       - Has a decision been logged for this incident?
+  #     actions:
+  #       - getIncidentDetails
+  #       - getStabilityTable
+  #       - evaluateExcursion
+  #       - logDecision
+  action:
+    - key: getIncidentDetails
+      name: Get incident details
+      function: getIncidentDetailsFunc
+      actionVerb: GET
+      description: Read the excursion data on a Jira incident.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: Jira incident key, for example CCG-12
+    - key: getStabilityTable
+      name: Get stability table
+      function: getStabilityTableFunc
+      actionVerb: GET
+      description: Get the SOP stability rules for the drug on this incident.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: Jira incident key
+    - key: evaluateExcursion
+      name: Evaluate excursion
+      function: evaluateExcursionFunc
+      actionVerb: GET
+      description: Compute the decision. Read-only. Never decide without it.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: Jira incident key
+    - key: logDecision
+      name: Log decision
+      function: logDecisionFunc
+      actionVerb: CREATE
+      description: Record the computed decision as an audit comment.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: Jira incident key
+  function:
+    - key: getIncidentDetailsFunc
+      handler: index.getIncidentDetails
+    - key: getStabilityTableFunc
+      handler: index.getStabilityTable
+    - key: evaluateExcursionFunc
+      handler: index.evaluateExcursion
+    - key: logDecisionFunc
+      handler: index.logDecision
+resources:
+  - key: prompts
+    path: prompts
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:page:confluence
+    - search:confluence
+    - storage:app
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/beae426c-8c8e-44a3-96cc-b41ec454784c
