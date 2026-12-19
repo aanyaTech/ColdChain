@@ -68,7 +68,7 @@ function evaluateExcursion({
     typeof row.tempMax === 'number' && Number.isFinite(row.tempMax) &&
     row.tempMin < row.tempMax &&
     typeof row.maxCumulativeMinutes === 'number' && Number.isFinite(row.maxCumulativeMinutes) &&
-    Number.isInteger(row.maxCumulativeMinutes) && row.maxCumulativeMinutes > 0 &&
+    Number.isInteger(row.maxCumulativeMinutes) && row.maxCumulativeMinutes >= 0 &&
     typeof row.action === 'string' &&
     ['RELEASE', 'PRIORITY_DELIVERY', 'QUARANTINE'].includes(row.action.toUpperCase())
   );

@@ -33,6 +33,7 @@ function parseTempBand(text) {
  */
 function parseMinutes(text) {
   const cleaned = cleanText(text);
+  if (/^no\s*limit$/i.test(cleaned)) return 999999;
   const match = cleaned.match(/^(\d+(?:\.\d+)?)\s*(?:min(?:ute)?s?)?$/i);
   if (!match) return null;
   const num = Number(match[1]);
@@ -93,13 +94,15 @@ function parseStabilityTable(storageHtml = '') {
     let tempMax = null;
 
     if (hasSeparateMinMax) {
-      tempMin = parseMinutes(cells[tempMinIdx]);
-      tempMax = parseMinutes(cells[tempMaxIdx]);
-      // Support negative temperatures for separate columns
-      const minMatch = cleanText(cells[tempMinIdx]).match(/-?\d+(?:\.\d+)?/);
-      const maxMatch = cleanText(cells[tempMaxIdx]).match(/-?\d+(?:\.\d+)?/);
+      const minText = cleanText(cells[tempMinIdx]);
+      const maxText = cleanText(cells[tempMaxIdx]);
+      // Support negative temperatures and "No limit" for separate columns
+      const minMatch = minText.match(/-?\d+(?:\.\d+)?/);
+      const maxMatch = maxText.match(/-?\d+(?:\.\d+)?/);
       tempMin = minMatch ? Number(minMatch[0]) : null;
-      tempMax = maxMatch ? Number(maxMatch[0]) : null;
+      tempMax = /no\s*limit/i.test(maxText)
+        ? 999999
+        : (maxMatch ? Number(maxMatch[0]) : null);
     } else {
       const band = parseTempBand(cells[tempBandIdx]);
       if (band) {
