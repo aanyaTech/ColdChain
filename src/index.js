@@ -15,6 +15,7 @@ async function runIncidentPipeline(issueKey) {
     }
 
     const stability = await getStabilityTable.handler({ issueKey });
+    
     const evaluationInput = {
       drugName: details.drugName,
       peakTempC: details.peakTempC,

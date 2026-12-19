@@ -1,4 +1,5 @@
-const Resolver = require('@forge/resolver');
+const ResolverPkg = require('@forge/resolver');
+const Resolver = ResolverPkg.default || ResolverPkg;
 const api = require('@forge/api');
 const { route } = api;
 

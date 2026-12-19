@@ -80,7 +80,7 @@ modules:
       filter:
         ignoreSelf: true
         expression: event.issue.fields?.project?.name == 'Cold Chain Incidents' &&
-          event.issue.fields?.issuetype?.name == 'Cold Chain Incident'
+          (event.issue.fields?.issuetype?.name == 'Incident' || event.issue.fields?.issuetype?.name == 'Cold Chain Incident')
         onError: RECEIVE_AND_LOG
   jira:issuePanel:
     - key: coldchain-guard-panel

@@ -48,7 +48,7 @@ async function handler(payload) {
 
     const pageRes = await api
       .asApp()
-      .requestConfluence(route`/wiki/rest/api/content/${pageId}?expand=body.storage,version`);
+      .requestConfluence(route`/wiki/api/v2/pages/${pageId}?body-format=storage`);
     if (!pageRes.ok) {
       return {
         ok: false,
