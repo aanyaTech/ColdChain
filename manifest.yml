@@ -67,17 +67,41 @@ modules:
       handler: index.evaluateExcursion
     - key: logDecisionFunc
       handler: index.logDecision
+    - key: incidentCreatedFunc
+      handler: index.onIncidentCreated
+    - key: panelResolver
+      handler: resolvers/issuePanel.handler
+  trigger:
+    - key: incident-trigger
+      function: incidentCreatedFunc
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+        expression: event.issue.fields?.project?.name == 'Cold Chain Incidents' &&
+          (event.issue.fields?.issuetype?.name == 'Incident' || event.issue.fields?.issuetype?.name == 'Cold Chain Incident')
+        onError: RECEIVE_AND_LOG
+  jira:issuePanel:
+    - key: coldchain-guard-panel
+      resource: ccg-panel-ui
+      resolver:
+        function: panelResolver
+      render: native
+      title: ColdChain Guard Decision
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
 resources:
   - key: prompts
     path: prompts
+  - key: ccg-panel-ui
+    path: src/frontend/index.jsx
 permissions:
   scopes:
     - read:jira-work
     - write:jira-work
     - read:page:confluence
-    - search:confluence
     - storage:app
 app:
   runtime:
-    name: nodejs22.x
-  id: ari:cloud:ecosystem::app/beae426c-8c8e-44a3-96cc-b41ec454784c
+    name: nodejs26.x
+     id: ari:cloud:ecosystem::app/beae426c-8c8e-44a3-96cc-b41ec454784c

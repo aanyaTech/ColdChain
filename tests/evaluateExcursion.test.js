@@ -136,12 +136,62 @@ describe('evaluateExcursion', () => {
       table: HEMOSTABLE_TABLE,
       sourcePageUrl: SOURCE_URL,
     });
-    expect(res.decision).toBe('PRIORITY_DELIVERY');
-    expect(res.inputsUsed.totalMinutes).toBe(70);
+    expect(res.decision).toBe('QUARANTINE');
+    expect(res.reason).toMatch(/second excursion|prior/i);
+  });
+
+  test('Edge: repeat excursion whose cumulative duration exceeds every rule -> QUARANTINE', () => {
+    const res = evaluateExcursion({
+      drugName: 'HemoStable',
+      peakTempC: 9,
+      durationMin: 30,
+      priorExcursionMinutes: 91,
+      table: HEMOSTABLE_TABLE,
+    });
+
+    expect(res.decision).toBe('QUARANTINE');
+    expect(res.needsQAReview).toBe(true);
+    expect(res.reason).toMatch(/second excursion|prior/i);
+  });
+
+  test('Edge: drug-name typo with stability data unavailable -> QUARANTINE', () => {
+    const res = evaluateExcursion({
+      drugName: 'VaxoGard',
+      peakTempC: 10,
+      durationMin: 20,
+      table: [],
+    });
+
+    expect(res.decision).toBe('QUARANTINE');
+    expect(res.reason).toContain('No stability table available');
+  });
+
+  test('Edge: empty stability table is fail-safe -> QUARANTINE', () => {
+    const res = evaluateExcursion({
+      drugName: 'VaxoGuard',
+      peakTempC: 10,
+      durationMin: 20,
+      table: [],
+    });
+
+    expect(res.decision).toBe('QUARANTINE');
+    expect(res.needsQAReview).toBe(true);
+  });
+
+  test('Edge: plausible Fahrenheit value is not treated as Celsius -> QUARANTINE', () => {
+    const res = evaluateExcursion({
+      drugName: 'VaxoGuard',
+      peakTempC: 75,
+      durationMin: 15,
+      table: VAXOGUARD_TABLE,
+    });
+
+    expect(res.decision).toBe('QUARANTINE');
+    expect(res.reason).toMatch(/unit mismatch|Fahrenheit/i);
   });
 
   // Boundary & fail-safe cases
-  test('Boundary: exactly 8°C and 60 min on VaxoGuard -> RELEASE', () => {
+  test('Boundary: exactly 8°C and 60 min on VaxoGuard -> QUARANTINE', () => {
     const res = evaluateExcursion({
       drugName: 'VaxoGuard',
       peakTempC: 8,
@@ -149,8 +199,18 @@ describe('evaluateExcursion', () => {
       table: VAXOGUARD_TABLE,
       sourcePageUrl: SOURCE_URL,
     });
-    expect(res.decision).toBe('RELEASE');
-    expect(res.needsQAReview).toBe(false);
+    expect(res.decision).toBe('QUARANTINE');
+    expect(res.needsQAReview).toBe(true);
+  });
+
+  test('Does not RELEASE for malformed stability rules', () => {
+    const res = evaluateExcursion({
+      drugName: 'VaxoGuard',
+      peakTempC: 10,
+      durationMin: 20,
+      table: [{ tempMin: 8, tempMax: 15, maxCumulativeMinutes: '30', action: 'RELEASE' }],
+    });
+    expect(res.decision).toBe('QUARANTINE');
   });
 
   test('Fail-safe: peak temp > 60 (likely Fahrenheit) -> QUARANTINE', () => {

@@ -63,4 +63,22 @@ describe('parseStabilityTable', () => {
     const res = parseStabilityTable('<p>No table here.</p>');
     expect(res.ok).toBe(false);
   });
+
+  test('rejects non-exact minute text', () => {
+    const html = `
+      <table>
+        <tr><th>Temp Range</th><th>Max Minutes</th><th>Action</th></tr>
+        <tr><td>8-15</td><td>~30</td><td>RELEASE</td></tr>
+      </table>`;
+    expect(parseStabilityTable(html).ok).toBe(false);
+  });
+
+  test('rejects merged cells', () => {
+    const html = `
+      <table>
+        <tr><th colspan="2">Temp Range</th><th>Max Minutes</th><th>Action</th></tr>
+        <tr><td>8-15</td><td>30</td><td>RELEASE</td></tr>
+      </table>`;
+    expect(parseStabilityTable(html).ok).toBe(false);
+  });
 });
